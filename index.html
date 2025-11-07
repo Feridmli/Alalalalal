@@ -1,0 +1,152 @@
+<!DOCTYPE html>
+<html lang="az">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>KamoAzmiu NFT Marketplace 🐻</title>
+
+<!-- Ethers kitabxanası -->
+<script src="https://cdn.jsdelivr.net/npm/ethers@5.7.2/dist/ethers.umd.min.js"></script>
+
+<style>
+body { margin:0; font-family: Arial, sans-serif; background:#0c0c0c; color:#fff; }
+header { background:#1a1a1a; padding:20px; text-align:center; font-size:24px; font-weight:bold; }
+.wallet-btn { background:#ff9900; color:#000; padding:10px 20px; border:none; border-radius:5px; cursor:pointer; font-weight:bold; margin-top:10px; }
+.marketplace { display:grid; grid-template-columns:repeat(auto-fit, minmax(120px, 1fr)); gap:15px; padding:20px; }
+.nft-card { background:#1a1a1a; border-radius:10px; padding:10px; text-align:center; }
+.nft-card img { width:100px; height:100px; border-radius:5px; object-fit:cover; }
+.pagination { text-align:center; margin:20px 0; }
+.pagination button { background:#00ccff; color:#000; border:none; padding:5px 10px; margin:0 5px; border-radius:5px; cursor:pointer; font-weight:bold; }
+</style>
+</head>
+
+<body>
+
+<header>
+  KamoAzmiu NFT Marketplace 🐻
+  <br>
+  <button class="wallet-btn" id="connectBtn">Cüzdanı qoş</button>
+  <button class="wallet-btn" id="disconnectBtn" style="display:none;">Bağlantını kəs</button>
+  <span id="addr" style="margin-left:10px; opacity:0.7;"></span>
+</header>
+
+<section class="marketplace" id="marketplace"></section>
+<div class="pagination" id="pagination"></div>
+
+<script>
+const BACKEND_URL = "http://localhost:3000"; // Backend API ünvanı
+let provider, signer, userAddress;
+let nftData = [], currentPage = 1;
+const NFTS_PER_PAGE = 12;
+
+// Cüzdanı qoş
+const connectBtn = document.getElementById("connectBtn");
+const disconnectBtn = document.getElementById("disconnectBtn");
+const addrSpan = document.getElementById("addr");
+
+connectBtn.onclick = async () => {
+  try {
+    if (!window.ethereum) return alert("Metamask və ya uyğun cüzdan tapılmadı!");
+
+    provider = new ethers.providers.Web3Provider(window.ethereum);
+    await provider.send("eth_requestAccounts", []);
+    signer = provider.getSigner();
+    userAddress = await signer.getAddress();
+
+    connectBtn.style.display = "none";
+    disconnectBtn.style.display = "inline-block";
+    addrSpan.textContent = userAddress.slice(0,6) + "..." + userAddress.slice(-4);
+
+    await loadOrders();
+  } catch (e) {
+    console.error(e);
+    alert("Cüzdanı qoşmaq mümkün olmadı!");
+  }
+};
+
+// Cüzdanı ayır
+disconnectBtn.onclick = () => {
+  provider = null;
+  signer = null;
+  userAddress = null;
+  connectBtn.style.display = "inline-block";
+  disconnectBtn.style.display = "none";
+  addrSpan.textContent = "";
+  document.getElementById("marketplace").innerHTML = "";
+  document.getElementById("pagination").innerHTML = "";
+};
+
+// Backend-dən NFT-ləri yüklə
+async function loadOrders() {
+  try {
+    const resp = await fetch(`${BACKEND_URL}/orders/${userAddress}`);
+    const data = await resp.json();
+    if (!data.success || !data.orders.length) {
+      document.getElementById('marketplace').innerHTML = "<p style='text-align:center;opacity:0.7;'>NFT tapılmadı</p>";
+      return;
+    }
+    nftData = data.orders;
+    currentPage = 1;
+    renderMarketplace();
+  } catch (e) {
+    console.error(e);
+    alert("NFT-ləri yükləyərkən xəta baş verdi!");
+  }
+}
+
+// NFT-ləri göstər
+function renderMarketplace() {
+  const marketplace = document.getElementById('marketplace');
+  marketplace.innerHTML = '';
+  const start = (currentPage - 1) * NFTS_PER_PAGE;
+  const end = Math.min(start + NFTS_PER_PAGE, nftData.length);
+
+  for (let i = start; i < end; i++) {
+    const data = nftData[i];
+    const card = document.createElement('div');
+    card.className = 'nft-card';
+    card.innerHTML = `
+      <img src="${data.metadata?.image || 'https://via.placeholder.com/100'}" alt="${data.metadata?.name || 'NFT'}">
+      <h4>${data.metadata?.name || 'NFT #' + data.tokenId}</h4>
+      <p>Qiymət: ${data.price || 'N/A'} ETH</p>
+      <button id="buyBtn${data.tokenId}">Al</button>
+    `;
+    marketplace.appendChild(card);
+    document.getElementById(`buyBtn${data.tokenId}`).onclick = () => buyNFT(data);
+  }
+
+  renderPagination();
+}
+
+// Səhifələmə
+function renderPagination() {
+  const pagination = document.getElementById('pagination');
+  pagination.innerHTML = '';
+  const totalPages = Math.ceil(nftData.length / NFTS_PER_PAGE);
+
+  const prevBtn = document.createElement('button');
+  prevBtn.textContent = '< Əvvəlki';
+  prevBtn.disabled = currentPage === 1;
+  prevBtn.onclick = () => { currentPage--; renderMarketplace(); };
+  pagination.appendChild(prevBtn);
+
+  const pageInfo = document.createElement('span');
+  pageInfo.textContent = ` Səhifə ${currentPage} / ${totalPages} `;
+  pagination.appendChild(pageInfo);
+
+  const nextBtn = document.createElement('button');
+  nextBtn.textContent = 'Sonrakı >';
+  nextBtn.disabled = currentPage === totalPages;
+  nextBtn.onclick = () => { currentPage++; renderMarketplace(); };
+  pagination.appendChild(nextBtn);
+}
+
+// NFT alışı (mock)
+async function buyNFT(order) {
+  if (!userAddress) return alert("Əvvəlcə cüzdanı qoş.");
+  alert(`NFT #${order.tokenId} alındı ✅ (demo)`); 
+}
+</script>
+
+</body>
+</html>
